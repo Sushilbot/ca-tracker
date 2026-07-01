@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="CA G1 Tracker"/>
+<meta name="theme-color" content="#020617"/>
+<title>CA Inter – Group I Planner</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+body{background:#020617;color:#f1f5f9;font-family:'Inter',system-ui,-apple-system,sans-serif;padding-bottom:72px;min-height:100vh;}
+button,input,select{font-family:inherit;outline:none;border:none;}
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-track{background:#0f172a;}
+::-webkit-scrollbar-thumb{background:#334155;border-radius:2px;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script>
+const {useState,useEffect,createElement:h,useCallback} = React;
+
+const START_DATE = new Date("2026-07-01");
+const EXAM_DATE  = new Date("2026-09-01");
+const TOTAL_DAYS = 62;
+const REV1_END   = 40;
+const REV2_END   = 58;
+
+// ── GROUP I ONLY ──────────────────────────────────────────────────────────────
+const SUBJECTS = [
+  {
+    id:"p1", code:"P1", name:"Advanced Accounting", color:"#6366f1",
+    chapters:[
+      "Ch 1: Introduction to Accounting Standards",
+      "Ch 2: Framework for Preparation & Presentation of Financial Statements",
+      "Ch 3: Applicability of Accounting Standards",
+      "Ch 4: Presentation & Disclosures Based AS (AS 1,3,17,18,24,25)",
+      "Ch 5: Assets Based Accounting Standards (AS 2,10,13,26,28)",
+      "Ch 6: Liabilities Based Accounting Standards (AS 15,19,29)",
+      "Ch 7: AS Based on Items Impacting Financial Statements (AS 4,5,9,22)",
+      "Ch 8: Revenue Based Accounting Standards (AS 7,9)",
+      "Ch 9: Other Accounting Standards (AS 12,16,20)",
+      "Ch 10: AS for Consolidated Financial Statements (AS 21,23,27)",
+      "Ch 11: Financial Statements of Companies",
+      "Ch 12: Buyback of Securities",
+      "Ch 13: Amalgamation of Companies",
+      "Ch 14: Accounting for Reconstruction of Companies",
+      "Ch 15: Accounting for Branches including Foreign Branches",
+    ]
+  },
+  {
+    id:"p2", code:"P2", name:"Corporate & Other Laws", color:"#0ea5e9",
+    chapters:[
+      "Ch 1: Preliminary (Companies Act 2013)",
+      "Ch 2: Incorporation of Company and Matters Incidental Thereto",
+      "Ch 3: Prospectus and Allotment of Securities",
+      "Ch 4: Share Capital and Debentures",
+      "Ch 5: Acceptance of Deposits by Companies",
+      "Ch 6: Registration of Charges",
+      "Ch 7: Management & Administration",
+      "Ch 8: Declaration and Payment of Dividend",
+      "Ch 9: Accounts of Companies",
+      "Ch 10: Audit and Auditors",
+      "Ch 11: Companies Incorporated Outside India",
+      "Ch 12: The Limited Liability Partnership Act, 2008",
+      "Ch 13: The General Clauses Act, 1897",
+      "Ch 14: Interpretation of Statutes",
+      "Ch 15: The Foreign Exchange Management Act (FEMA), 1999",
+    ]
+  },
+  {
+    id:"p3", code:"P3", name:"Taxation", color:"#f59e0b",
+    chapters:[
+      "IT Ch 1: Basic Concepts",
+      "IT Ch 2: Residence and Scope of Total Income",
+      "IT Ch 3 – Unit 1: Salaries",
+      "IT Ch 3 – Unit 2: Income from House Property",
+      "IT Ch 3 – Unit 3: Profits & Gains of Business or Profession",
+      "IT Ch 3 – Unit 4: Capital Gains",
+      "IT Ch 3 – Unit 5: Income from Other Sources",
+      "IT Ch 4: Income of Other Persons in Assessee's Total Income",
+      "IT Ch 5: Aggregation, Set-Off & Carry Forward of Losses",
+      "IT Ch 6: Deductions from Gross Total Income",
+      "IT Ch 7: Advance Tax, TDS & TCS",
+      "IT Ch 8: Return of Income & Self Assessment",
+      "IT Ch 9: Income Tax Liability – Computation and Optimisation",
+      "GST Ch 1: GST in India – An Introduction",
+      "GST Ch 2: Supply under GST",
+      "GST Ch 3: Charge of GST",
+      "GST Ch 4: Place of Supply",
+      "GST Ch 5: Exemptions from GST",
+      "GST Ch 6: Time of Supply",
+      "GST Ch 7: Value of Supply",
+      "GST Ch 8: Input Tax Credit",
+      "GST Ch 9: Registration",
+      "GST Ch 10: Tax Invoice; Credit and Debit Notes",
+      "GST Ch 11: Accounts and Records",
+      "GST Ch 12: E-Way Bill",
+      "GST Ch 13: Payment of Tax",
+      "GST Ch 14: TDS & TCS under GST",
+      "GST Ch 15: Returns",
+    ]
+  },
+];
+
+const TOTAL_CH = SUBJECTS.reduce((a,s)=>a+s.chapters.length,0);
+
+// ── CHAPTER STATUS ────────────────────────────────────────────────────────────
+const CH_STATUS = [
+  {key:"pending",  label:"Pending",    icon:"○", bg:"#0f172a", border:"#1e293b", text:"#475569"},
+  {key:"reading",  label:"Reading",    icon:"◐", bg:"#1c1917", border:"#92400e", text:"#f59e0b"},
+  {key:"rev1done", label:"Rev 1 ✓",   icon:"①", bg:"#052e16", border:"#166534", text:"#4ade80"},
+  {key:"rev2done", label:"Rev 2 ✓",   icon:"②", bg:"#1e1b4b", border:"#3730a3", text:"#818cf8"},
+];
+const SMAP = Object.fromEntries(CH_STATUS.map(s=>[s.key,s]));
+
+// Test score options
+const TSCORES = ["Not Done","< 40%","40–55%","55–70%","> 70%"];
+const TCOLORS = ["#334155","#ef4444","#f59e0b","#0ea5e9","#22c55e"];
+
+const PLAN_PHASES = [
+  {id:"rev1",label:"1st Revision",days:"Jul 1 – Aug 9 (Day 1–40)",color:"#6366f1",
+   desc:"Deep study of all 58 chapters. ~1.5 ch/day. Give chapter test after each chapter.",dayStart:1,dayEnd:40},
+  {id:"rev2",label:"2nd Revision",days:"Aug 10 – Aug 27 (Day 41–58)",color:"#10b981",
+   desc:"Quick revision. ~3.2 ch/day. Focus on weak chapters identified in tests.",dayStart:41,dayEnd:58},
+  {id:"mtp",label:"MTP / Mock Tests",days:"Aug 28 – Sep 1 (Day 59–62)",color:"#f59e0b",
+   desc:"Solve MTPs, PYQs, formula revision, last-minute notes.",dayStart:59,dayEnd:62},
+];
+
+const MTP_PAPERS = [
+  {id:"mtp1_g1",label:"MTP 1 – Group I",  color:"#6366f1"},
+  {id:"mtp2_g1",label:"MTP 2 – Group I",  color:"#6366f1"},
+  {id:"mtp3_g1",label:"MTP 3 – Group I",  color:"#6366f1"},
+  {id:"pyq1",   label:"PYQ May 26 – G1",  color:"#f59e0b"},
+  {id:"pyq2",   label:"PYQ Jan 26 – G1",  color:"#f59e0b"},
+  {id:"pyq3",   label:"PYQ Sep 25 – G1",  color:"#8b5cf6"},
+];
+
+const SK = "ca_g1_v2";
+const load = ()=>{ try{const r=localStorage.getItem(SK);return r?JSON.parse(r):{}}catch{return{}} };
+const save = d=>{ try{localStorage.setItem(SK,JSON.stringify(d))}catch{} };
+
+function getTodayInfo(){
+  const t=new Date(); t.setHours(0,0,0,0);
+  const s=new Date(START_DATE); s.setHours(0,0,0,0);
+  const e=new Date(EXAM_DATE);  e.setHours(0,0,0,0);
+  const diff=Math.floor((t-s)/86400000)+1;
+  const left=Math.ceil((e-t)/86400000);
+  const started=t>=s;
+  const passed=started?Math.max(0,Math.min(diff-1,TOTAL_DAYS)):0;
+  const day=started?Math.max(1,diff):0;
+  let phase="pre";
+  if(started){if(day<=REV1_END)phase="rev1";else if(day<=REV2_END)phase="rev2";else phase="mtp";}
+  return{day,daysLeft:Math.max(0,left),isStarted:started,daysPassed:passed,phase};
+}
+
+function Chip({children,color="#475569",bg="#1e293b",border="#334155"}){
+  return h('span',{style:{display:"inline-flex",alignItems:"center",gap:3,background:bg,border:`1px solid ${border}`,borderRadius:20,padding:"2px 8px",fontSize:10,color,fontWeight:600}},children);
+}
+
+// ── SUBJECT CARD ──────────────────────────────────────────────────────────────
+function SubjectCard({sub,data,upd}){
+  const [open,setOpen]=useState(false);
+  const tot    = sub.chapters.length;
+  const r1done = sub.chapters.filter((_,i)=>["rev1done","rev2done"].includes(data[`${sub.id}_${i}`]||"pending")).length;
+  const r2done = sub.chapters.filter((_,i)=>(data[`${sub.id}_${i}`]||"pending")==="rev2done").length;
+  const tested = sub.chapters.filter((_,i)=>data[`test_done_${sub.id}_${i}`]==="1").length;
+  const pct    = Math.round((r1done/tot)*100);
+
+  return h('div',{style:{background:"#0f172a",border:`1px solid ${open?sub.color+"60":"#1e293b"}`,borderRadius:12,overflow:"hidden"}},
+    // ── Card Header ──
+    h('div',{onClick:()=>setOpen(!open),style:{padding:"13px 16px",cursor:"pointer",display:"flex",alignItems:"center",gap:12}},
+      h('div',{style:{width:38,height:38,borderRadius:9,flexShrink:0,
+        background:sub.color+"18",border:`1px solid ${sub.color}35`,
+        display:"flex",alignItems:"center",justifyContent:"center",
+        fontSize:11,fontWeight:800,color:sub.color}},sub.code),
+      h('div',{style:{flex:1,minWidth:0}},
+        h('div',{style:{fontSize:13,fontWeight:700,color:"#f1f5f9"}},"Paper "+sub.code.slice(1)+" – "+sub.name),
+        h('div',{style:{display:"flex",gap:5,marginTop:4,flexWrap:"wrap"}},
+          h(Chip,{color:"#4ade80",bg:"#052e16",border:"#166534"},"① "+r1done+"/"+tot),
+          h(Chip,{color:"#818cf8",bg:"#1e1b4b",border:"#3730a3"},"② "+r2done+"/"+tot),
+          h(Chip,{color:"#c4b5fd",bg:"#1a0a2e",border:"#7c3aed"},"★ "+tested+" tested"),
+        )
+      ),
+      h('div',{style:{textAlign:"right",flexShrink:0}},
+        h('div',{style:{fontSize:22,fontWeight:900,color:sub.color,lineHeight:1}},pct+"%"),
+        h('div',{style:{fontSize:9,color:"#475569",marginTop:2}},tot+" chapters")
+      ),
+      h('span',{style:{color:"#334155",fontSize:11,marginLeft:4}},open?"▲":"▼")
+    ),
+    // ── Progress Bars ──
+    h('div',{style:{padding:"0 16px 10px"}},
+      h('div',{style:{height:3,background:"#1e293b",borderRadius:2,marginBottom:2}},
+        h('div',{style:{height:"100%",width:Math.round((r1done/tot)*100)+"%",background:`linear-gradient(90deg,${sub.color}cc,${sub.color}55)`,borderRadius:2,transition:"width .4s"}})
+      ),
+      h('div',{style:{height:3,background:"#1e293b",borderRadius:2}},
+        h('div',{style:{height:"100%",width:Math.round((r2done/tot)*100)+"%",background:"linear-gradient(90deg,#10b981,#22c55e)",borderRadius:2,transition:"width .4s"}})
+      )
+    ),
+    // ── Chapter List ──
+    open && h('div',{style:{padding:"0 12px 14px"}},
+      // Legend
+      h('div',{style:{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10,padding:"8px 4px",background:"#020617",borderRadius:8}},
+        h('span',{style:{fontSize:9,color:"#475569",width:"100%",marginBottom:2}},"Status:"),
+        ...CH_STATUS.map(s=>h(Chip,{key:s.key,color:s.text,bg:s.bg,border:s.border},s.icon+" "+s.label)),
+        h('span',{style:{fontSize:9,color:"#475569",width:"100%",marginTop:4,marginBottom:2}},"★ Tested button = chapter test diya ya nahi")
+      ),
+      h('div',{style:{display:"flex",flexDirection:"column",gap:4}},
+        ...sub.chapters.map((ch,i)=>{
+          const key     = `${sub.id}_${i}`;
+          const st      = data[key]||"pending";
+          const s       = SMAP[st];
+          const testKey = `test_done_${sub.id}_${i}`;
+          const tested  = data[testKey]==="1";
+          const scoreKey= `test_score_${sub.id}_${i}`;
+          const score   = data[scoreKey]||"Not Done";
+          const sc      = TCOLORS[TSCORES.indexOf(score)]||"#334155";
+
+          return h('div',{key:i,style:{borderRadius:9,background:s.bg,border:`1px solid ${s.border}`,overflow:"hidden"}},
+            // Main row
+            h('div',{style:{display:"flex",alignItems:"center",gap:8,padding:"8px 10px"}},
+              // Status icon
+              h('span',{style:{fontSize:13,color:s.text,flexShrink:0,width:14,textAlign:"center"}},s.icon),
+              // Chapter name
+              h('span',{style:{flex:1,fontSize:11,color:"#cbd5e1",lineHeight:1.4}},ch),
+              // ★ TEST BUTTON (prominent, separate)
+              h('button',{
+                onClick:e=>{e.stopPropagation();upd(testKey,tested?"0":"1");},
+                style:{
+                  flexShrink:0,
+                  padding:"4px 10px",
+                  borderRadius:7,
+                  fontSize:11,
+                  fontWeight:700,
+                  cursor:"pointer",
+                  background:tested?"#1a0a2e":"#0f172a",
+                  border:`1.5px solid ${tested?"#7c3aed":"#334155"}`,
+                  color:tested?"#c4b5fd":"#475569",
+                  transition:"all .15s",
+                }
+              },tested?"★ Tested":"☆ Test"),
+              // Status dropdown
+              h('select',{
+                value:st,
+                onChange:e=>upd(key,e.target.value),
+                onClick:e=>e.stopPropagation(),
+                style:{background:"#020617",border:`1px solid ${s.border}`,color:s.text,borderRadius:6,padding:"3px 4px",fontSize:9,cursor:"pointer",flexShrink:0}
+              },
+                CH_STATUS.map(o=>h('option',{key:o.key,value:o.key},o.label))
+              )
+            ),
+            // Score row — only show if tested
+            tested && h('div',{style:{display:"flex",alignItems:"center",gap:8,padding:"5px 10px 8px 36px",borderTop:"1px solid "+s.border+"80"}},
+              h('span',{style:{fontSize:9,color:"#475569"}},"Test Score:"),
+              h('div',{style:{display:"flex",gap:5,flexWrap:"wrap"}},
+                TSCORES.filter(t=>t!=="Not Done").map(t=>{
+                  const active = score===t;
+                  const c = TCOLORS[TSCORES.indexOf(t)];
+                  return h('button',{key:t,
+                    onClick:e=>{e.stopPropagation();upd(scoreKey,active?"Not Done":t);},
+                    style:{
+                      padding:"2px 8px",borderRadius:5,fontSize:9,fontWeight:600,cursor:"pointer",
+                      background:active?c+"25":"#0f172a",
+                      border:`1px solid ${active?c:c+"40"}`,
+                      color:active?c:c+"80",
+                    }
+                  },t);
+                })
+              )
+            )
+          );
+        })
+      )
+    )
+  );
+}
+
+// ── DASHBOARD ─────────────────────────────────────────────────────────────────
+function Dashboard({data,day,daysLeft,daysPassed}){
+  const comp  = SUBJECTS.reduce((a,s)=>a+s.chapters.filter((_,i)=>["rev1done","rev2done"].includes(data[`${s.id}_${i}`]||"pending")).length,0);
+  const r2    = SUBJECTS.reduce((a,s)=>a+s.chapters.filter((_,i)=>(data[`${s.id}_${i}`]||"pending")==="rev2done").length,0);
+  const tested= SUBJECTS.reduce((a,s)=>a+s.chapters.filter((_,i)=>data[`test_done_${s.id}_${i}`]==="1").length,0);
+  const rem   = Math.max(0,TOTAL_CH-comp);
+  const cpd   = daysLeft>0?(rem/daysLeft).toFixed(1):"0";
+  const ideal = Math.round((TOTAL_CH/TOTAL_DAYS)*daysPassed);
+  const ahead = comp-ideal;
+  const pc    = ahead>=0?"#22c55e":"#ef4444";
+
+  // weak chapters
+  const weak=[];
+  SUBJECTS.forEach(s=>s.chapters.forEach((ch,i)=>{
+    const sc=data[`test_score_${s.id}_${i}`]||"Not Done";
+    if(sc==="< 40%"||sc==="40–55%") weak.push({subject:s.name,ch,sc,color:s.color});
+  }));
+
+  // per subject
+  const subStats=SUBJECTS.map(s=>{
+    const r1=s.chapters.filter((_,i)=>["rev1done","rev2done"].includes(data[`${s.id}_${i}`]||"pending")).length;
+    return{name:s.name,code:s.code,color:s.color,pct:Math.round((r1/s.chapters.length)*100),tot:s.chapters.length,done:r1};
+  });
+
+  return h('div',{style:{display:"flex",flexDirection:"column",gap:10}},
+    // Target card
+    h('div',{style:{background:"#0f172a",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px"}},
+      h('div',{style:{fontSize:14,fontWeight:800,color:"#f1f5f9",marginBottom:12}},"🎯 Today's Target"),
+      h('div',{style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}},
+        h('div',{style:{flex:"1 1 90px",background:"#0c1a3d",border:"1px solid #1e3a5f",borderRadius:9,padding:"10px 12px"}},
+          h('div',{style:{fontSize:9,color:"#38bdf8",fontWeight:700,letterSpacing:.8}},"CH / DAY"),
+          h('div',{style:{fontSize:28,fontWeight:900,color:"#0ea5e9",lineHeight:1}},cpd),
+          h('div',{style:{fontSize:9,color:"#475569",marginTop:2}},rem+" left")
+        ),
+        h('div',{style:{flex:"1 1 90px",background:ahead>=0?"#052e16":"#2d0a0a",border:`1px solid ${ahead>=0?"#166534":"#7f1d1d"}`,borderRadius:9,padding:"10px 12px"}},
+          h('div',{style:{fontSize:9,color:pc,fontWeight:700,letterSpacing:.8}},"PACE"),
+          h('div',{style:{fontSize:28,fontWeight:900,color:pc,lineHeight:1}},ahead>=0?"+"+ahead:String(ahead)),
+          h('div',{style:{fontSize:9,color:"#475569",marginTop:2}},ahead>=0?"ahead":"behind")
+        ),
+        h('div',{style:{flex:"1 1 90px",background:"#1a0a2e",border:"1px solid #7c3aed",borderRadius:9,padding:"10px 12px"}},
+          h('div',{style:{fontSize:9,color:"#c4b5fd",fontWeight:700,letterSpacing:.8}},"TESTED"),
+          h('div',{style:{fontSize:28,fontWeight:900,color:"#a78bfa",lineHeight:1}},tested),
+          h('div',{style:{fontSize:9,color:"#475569",marginTop:2}},"of "+TOTAL_CH+" ch")
+        ),
+        h('div',{style:{flex:"1 1 90px",background:"#1a1200",border:"1px solid #78350f",borderRadius:9,padding:"10px 12px"}},
+          h('div',{style:{fontSize:9,color:"#fcd34d",fontWeight:700,letterSpacing:.8}},"DAYS LEFT"),
+          h('div',{style:{fontSize:28,fontWeight:900,color:"#f59e0b",lineHeight:1}},daysLeft),
+          h('div',{style:{fontSize:9,color:"#475569",marginTop:2}},"to Sep 1")
+        )
+      ),
+      h('div',{style:{fontSize:10,color:"#475569",marginBottom:3,display:"flex",justifyContent:"space-between"}},
+        h('span',null,"Rev 1: "+comp+"/"+TOTAL_CH),
+        h('span',null,"Rev 2: "+r2+"/"+TOTAL_CH)
+      ),
+      h('div',{style:{height:7,background:"#1e293b",borderRadius:4,overflow:"hidden",marginBottom:3}},
+        h('div',{style:{height:"100%",width:Math.round((comp/TOTAL_CH)*100)+"%",background:"linear-gradient(90deg,#6366f1,#0ea5e9)",borderRadius:4,transition:"width .5s"}})
+      ),
+      h('div',{style:{height:7,background:"#1e293b",borderRadius:4,overflow:"hidden"}},
+        h('div',{style:{height:"100%",width:Math.round((r2/TOTAL_CH)*100)+"%",background:"linear-gradient(90deg,#10b981,#22c55e)",borderRadius:4,transition:"width .5s"}})
+      )
+    ),
+    // Subject wise
+    h('div',{style:{background:"#0f172a",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px"}},
+      h('div',{style:{fontSize:14,fontWeight:800,color:"#f1f5f9",marginBottom:12}},"📊 Subject Progress"),
+      h('div',{style:{display:"flex",flexDirection:"column",gap:10}},
+        ...subStats.map(s=>h('div',{key:s.code,style:{display:"flex",alignItems:"center",gap:10}},
+          h('div',{style:{width:32,height:32,borderRadius:7,flexShrink:0,background:s.color+"18",border:`1px solid ${s.color}35`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:s.color}},s.code),
+          h('div',{style:{flex:1,minWidth:0}},
+            h('div',{style:{display:"flex",justifyContent:"space-between",marginBottom:4}},
+              h('span',{style:{fontSize:11,color:"#e2e8f0",fontWeight:600}},s.name),
+              h('span',{style:{fontSize:12,fontWeight:800,color:s.color}},s.pct+"%")
+            ),
+            h('div',{style:{height:6,background:"#1e293b",borderRadius:3}},
+              h('div',{style:{height:"100%",width:s.pct+"%",background:s.color,borderRadius:3,transition:"width .4s"}})
+            ),
+            h('div',{style:{fontSize:9,color:"#475569",marginTop:2}},s.done+"/"+s.tot+" ch done")
+          )
+        ))
+      )
+    ),
+    // Study Plan
+    h('div',{style:{background:"#0f172a",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px"}},
+      h('div',{style:{fontSize:14,fontWeight:800,color:"#f1f5f9",marginBottom:12}},"📋 Study Plan (62 Days)"),
+      h('div',{style:{display:"flex",flexDirection:"column",gap:8}},
+        ...PLAN_PHASES.map((ph,idx)=>{
+          const isA=day>=ph.dayStart&&day<=ph.dayEnd;
+          const done=day>ph.dayEnd;
+          return h('div',{key:ph.id,style:{background:isA?ph.color+"15":done?"#052e16":"#0a0f1e",border:`1px solid ${isA?ph.color+"60":done?"#166534":"#1e293b"}`,borderRadius:10,padding:"12px 14px",display:"flex",gap:12,alignItems:"flex-start"}},
+            h('div',{style:{width:30,height:30,borderRadius:"50%",flexShrink:0,background:done?"#166534":isA?ph.color:"#1e293b",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:900,color:done?"#4ade80":isA?"#fff":"#475569"}},done?"✓":idx+1),
+            h('div',{style:{flex:1}},
+              h('div',{style:{fontSize:13,fontWeight:800,color:isA?ph.color:done?"#4ade80":"#94a3b8"}},ph.label+(isA?" · Active ●":done?" · Done ✓":"")),
+              h('div',{style:{fontSize:10,color:"#475569",marginTop:2}},ph.days),
+              h('div',{style:{fontSize:11,color:"#64748b",marginTop:4,lineHeight:1.5}},ph.desc)
+            )
+          );
+        })
+      )
+    ),
+    // Weak chapters
+    h('div',{style:{background:"#0f172a",border:"1px solid #7f1d1d",borderRadius:12,padding:"14px 16px"}},
+      h('div',{style:{fontSize:14,fontWeight:800,color:"#f1f5f9",marginBottom:weak.length?10:0}},"⚠️ Weak Chapters "+(weak.length?"("+weak.length+")":"– None yet")),
+      weak.length===0
+        ? h('div',{style:{fontSize:11,color:"#475569",paddingTop:8}},"Chapters scoring below 55% will appear here automatically.")
+        : h('div',{style:{display:"flex",flexDirection:"column",gap:5}},
+            ...weak.map((w,i)=>h('div',{key:i,style:{background:"#2d0a0a",border:"1px solid #7f1d1d",borderRadius:7,padding:"8px 10px",display:"flex",gap:8,alignItems:"center"}},
+              h('span',{style:{fontSize:9,color:w.color,fontWeight:700,background:w.color+"20",border:`1px solid ${w.color}40`,borderRadius:4,padding:"2px 6px",flexShrink:0}},w.sc),
+              h('div',null,
+                h('div',{style:{fontSize:11,color:"#fca5a5"}},w.ch),
+                h('div',{style:{fontSize:9,color:"#475569"}},w.subject)
+              )
+            ))
+          )
+    )
+  );
+}
+
+// ── TESTS TAB ─────────────────────────────────────────────────────────────────
+function TestsTab({data}){
+  const stats={"Not Done":0,"< 40%":0,"40–55%":0,"55–70%":0,"> 70%":0};
+  SUBJECTS.forEach(s=>s.chapters.forEach((_,i)=>{
+    const done=data[`test_done_${s.id}_${i}`]==="1";
+    if(!done){stats["Not Done"]++;return;}
+    const sc=data[`test_score_${s.id}_${i}`]||"Not Done";
+    stats[sc]=(stats[sc]||0)+1;
+  }));
+  const tested=TOTAL_CH-stats["Not Done"];
+  const strong=(stats["55–70%"]||0)+(stats["> 70%"]||0);
+  const weak=(stats["< 40%"]||0)+(stats["40–55%"]||0);
+  const weakList=[];
+  SUBJECTS.forEach(s=>s.chapters.forEach((ch,i)=>{
+    const sc=data[`test_score_${s.id}_${i}`]||"Not Done";
+    if(sc==="< 40%"||sc==="40–55%") weakList.push({subject:s.name,ch,sc,color:s.color});
+  }));
+
+  return h('div',{style:{display:"flex",flexDirection:"column",gap:10}},
+    h('div',{style:{background:"#0f172a",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px"}},
+      h('div',{style:{fontSize:14,fontWeight:800,color:"#f1f5f9",marginBottom:4}},"🧪 Chapter Test Summary"),
+      h('div',{style:{fontSize:10,color:"#475569",marginBottom:12}},tested+"/"+TOTAL_CH+" tested · Tap ☆ Test button in Subjects tab"),
+      h('div',{style:{display:"flex",gap:7,flexWrap:"wrap",marginBottom:10}},
+        ...Object.entries(stats).map(([label,count])=>{
+          const color=TCOLORS[TSCORES.indexOf(label)];
+          return h('div',{key:label,style:{flex:"1 1 70px",background:"#0a0f1e",border:`1px solid ${color}40`,borderRadius:9,padding:"9px 10px",textAlign:"center"}},
+            h('div',{style:{fontSize:22,fontWeight:900,color}},count),
+            h('div',{style:{fontSize:9,color:"#475569",marginTop:2}},label)
+          );
+        })
+      ),
+      h('div',{style:{height:9,background:"#1e293b",borderRadius:5,overflow:"hidden",display:"flex",marginBottom:10}},
+        ...Object.entries(stats).map(([label,count],i)=>{
+          const pct=Math.round((count/TOTAL_CH)*100);
+          return pct>0?h('div',{key:label,style:{height:"100%",width:pct+"%",background:TCOLORS[i]}}):null;
+        })
+      ),
+      h('div',{style:{display:"flex",gap:7,flexWrap:"wrap"}},
+        h(Chip,{color:"#22c55e",bg:"#052e16",border:"#166534"},"💪 "+strong+" strong (>55%)"),
+        h(Chip,{color:"#ef4444",bg:"#2d0a0a",border:"#7f1d1d"},"🔴 "+weak+" weak (<55%)"),
+        h(Chip,{color:"#475569",bg:"#1e293b",border:"#334155"},"○ "+stats["Not Done"]+" untested")
+      )
+    ),
+    weakList.length>0 && h('div',{style:{background:"#0f172a",border:"1px solid #7f1d1d",borderRadius:12,padding:"14px 16px"}},
+      h('div',{style:{fontSize:14,fontWeight:800,color:"#f1f5f9",marginBottom:10}},"⚠️ Weak Chapters ("+weakList.length+")"),
+      h('div',{style:{display:"flex",flexDirection:"column",gap:5}},
+        ...weakList.map((w,i)=>h('div',{key:i,style:{background:"#2d0a0a",border:"1px solid #7f1d1d",borderRadius:7,padding:"8px 10px",display:"flex",gap:8,alignItems:"center"}},
+          h('span',{style:{fontSize:9,color:w.color,fontWeight:700,background:w.color+"20",border:`1px solid ${w.color}40`,borderRadius:4,padding:"2px 6px",flexShrink:0}},w.sc),
+          h('div',null,
+            h('div',{style:{fontSize:11,color:"#fca5a5"}},w.ch),
+            h('div',{style:{fontSize:9,color:"#475569"}},w.subject)
+          )
+        ))
+      )
+    )
+  );
+}
+
+// ── MTP TAB ───────────────────────────────────────────────────────────────────
+function MTPTab({data,upd}){
+  const done=MTP_PAPERS.filter(p=>data[`mtp_${p.id}`]==="1").length;
+  return h('div',{style:{background:"#0f172a",border:"1px solid #1e293b",borderRadius:12,padding:"14px 16px"}},
+    h('div',{style:{fontSize:14,fontWeight:800,color:"#f1f5f9"}},"📝 MTPs & PYQs"),
+    h('div',{style:{fontSize:10,color:"#475569",marginBottom:14,marginTop:2}},done+"/"+MTP_PAPERS.length+" completed · Solve after 1st Revision"),
+    h('div',{style:{display:"flex",flexDirection:"column",gap:7}},
+      ...MTP_PAPERS.map(p=>{
+        const d=data[`mtp_${p.id}`]==="1";
+        const sc=data[`mtp_score_${p.id}`]||"";
+        return h('div',{key:p.id,style:{display:"flex",alignItems:"center",gap:10,background:d?"#052e16":"#0a0f1e",border:`1px solid ${d?"#166534":"#1e293b"}`,borderRadius:9,padding:"10px 13px"}},
+          h('button',{onClick:()=>upd(`mtp_${p.id}`,d?"0":"1"),
+            style:{width:26,height:26,borderRadius:6,flexShrink:0,cursor:"pointer",
+              background:d?"#166534":"#1e293b",border:`1.5px solid ${d?"#22c55e":"#334155"}`,
+              color:d?"#4ade80":"#475569",fontSize:13,display:"flex",alignItems:"center",justifyContent:"center"}},d?"✓":"○"),
+          h('span',{style:{flex:1,fontSize:12,color:d?"#86efac":"#cbd5e1",fontWeight:d?700:400}},p.label),
+          h('input',{placeholder:"Score %",value:sc,onInput:e=>upd(`mtp_score_${p.id}`,e.target.value),
+            style:{width:68,background:"#020617",border:"1px solid #1e293b",borderRadius:6,padding:"4px 8px",fontSize:10,color:"#94a3b8"}})
+        );
+      })
+    )
+  );
+}
+
+// ── MAIN APP ──────────────────────────────────────────────────────────────────
+const TABS=[
+  {key:"dashboard",label:"Dashboard",icon:"🏠"},
+  {key:"subjects", label:"Subjects", icon:"📖"},
+  {key:"tests",    label:"Tests",    icon:"🧪"},
+  {key:"mtp",      label:"MTP/PYQ", icon:"📝"},
+];
+
+function App(){
+  const [data,setData]=useState(load);
+  const [tab,setTab]  =useState("dashboard");
+  const {day,daysLeft,isStarted,daysPassed,phase}=getTodayInfo();
+  useEffect(()=>save(data),[data]);
+  const upd=useCallback((k,v)=>setData(p=>({...p,[k]:v})),[]);
+
+  const comp=SUBJECTS.reduce((a,s)=>a+s.chapters.filter((_,i)=>["rev1done","rev2done"].includes(data[`${s.id}_${i}`]||"pending")).length,0);
+  const pct=Math.round((comp/TOTAL_CH)*100);
+  const phInfo=PLAN_PHASES.find(p=>p.id===phase);
+  const totalPct=Math.round((daysPassed/TOTAL_DAYS)*100);
+
+  return h('div',{style:{minHeight:"100vh",background:"#020617",paddingBottom:72}},
+    // ── HEADER ──
+    h('div',{style:{background:"linear-gradient(160deg,#0f172a 0%,#1e1b4b 60%,#0f172a 100%)",borderBottom:"1px solid #1e293b",padding:"16px 20px 14px"}},
+      h('div',{style:{maxWidth:680,margin:"0 auto"}},
+        h('div',{style:{fontSize:10,color:"#6366f1",letterSpacing:2.5,textTransform:"uppercase",fontWeight:700,marginBottom:2}},"ICAI · CA Intermediate · Sep 2026"),
+        h('div',{style:{fontSize:20,fontWeight:900,color:"#f8fafc",letterSpacing:-0.5}},"Group I Planner"),
+        h('div',{style:{fontSize:10,color:"#475569",marginBottom:12,marginTop:1}},"Paper 1 · Paper 2 · Paper 3 · "+TOTAL_CH+" chapters"),
+        // Stat row
+        h('div',{style:{display:"flex",gap:7,flexWrap:"wrap"}},
+          h('div',{style:{flex:"1 1 80px",minWidth:76,background:isStarted?"linear-gradient(135deg,#312e81,#1e1b4b)":"#0f172a",border:`1px solid ${isStarted?"#4f46e5":"#1e293b"}`,borderRadius:10,padding:"9px 11px"}},
+            h('div',{style:{fontSize:8,color:isStarted?"#a5b4fc":"#475569",fontWeight:700,letterSpacing:1,textTransform:"uppercase"}},"Study Day"),
+            h('div',{style:{fontSize:26,fontWeight:900,color:isStarted?"#818cf8":"#334155",lineHeight:1.1}},isStarted?day:"—"),
+            h('div',{style:{fontSize:8,color:"#475569"}},"of "+TOTAL_DAYS)
+          ),
+          h('div',{style:{flex:"1 1 80px",minWidth:76,background:daysLeft<=7?"#2d0a0a":daysLeft<=14?"#1a1200":"#0a1628",border:`1px solid ${daysLeft<=7?"#7f1d1d":daysLeft<=14?"#78350f":"#1e3a5f"}`,borderRadius:10,padding:"9px 11px"}},
+            h('div',{style:{fontSize:8,color:daysLeft<=7?"#fca5a5":daysLeft<=14?"#fcd34d":"#38bdf8",fontWeight:700,letterSpacing:1,textTransform:"uppercase"}},"Days Left"),
+            h('div',{style:{fontSize:26,fontWeight:900,color:daysLeft<=7?"#ef4444":daysLeft<=14?"#f59e0b":"#0ea5e9",lineHeight:1.1}},daysLeft),
+            h('div',{style:{fontSize:8,color:"#475569"}},"to Sep 1")
+          ),
+          h('div',{style:{flex:"1 1 80px",minWidth:76,background:"#071e3d",border:"1px solid #1e3a5f",borderRadius:10,padding:"9px 11px"}},
+            h('div',{style:{fontSize:8,color:"#38bdf8",fontWeight:700,letterSpacing:1,textTransform:"uppercase"}},"Progress"),
+            h('div',{style:{fontSize:26,fontWeight:900,color:"#0ea5e9",lineHeight:1.1}},pct+"%"),
+            h('div',{style:{fontSize:8,color:"#475569"}},comp+"/"+TOTAL_CH)
+          ),
+          h('div',{style:{flex:"2 1 130px",minWidth:120,background:"#0f172a",border:`1px solid ${phInfo?phInfo.color+"44":"#1e293b"}`,borderRadius:10,padding:"9px 11px"}},
+            h('div',{style:{fontSize:8,color:phInfo?phInfo.color:"#475569",fontWeight:700,letterSpacing:1,textTransform:"uppercase"}},isStarted?"Current Phase":"Starting"),
+            h('div',{style:{fontSize:13,fontWeight:800,color:"#f1f5f9",lineHeight:1.2,marginTop:1}},isStarted&&phInfo?phInfo.label:"Jul 1, 2026"),
+            h('div',{style:{fontSize:8,color:"#475569",marginTop:2}},isStarted&&phInfo?phInfo.days:"3 phases · 62 days")
+          )
+        ),
+        // Timeline bar
+        h('div',{style:{marginTop:10}},
+          h('div',{style:{height:6,background:"#1e293b",borderRadius:3,position:"relative",overflow:"hidden"}},
+            h('div',{style:{position:"absolute",left:0,top:0,bottom:0,width:(40/62*100)+"%",background:"#6366f118",borderRight:"1px solid #6366f135"}}),
+            h('div',{style:{position:"absolute",left:(40/62*100)+"%",top:0,bottom:0,width:(18/62*100)+"%",background:"#10b98118",borderRight:"1px solid #10b98135"}}),
+            h('div',{style:{position:"absolute",left:(58/62*100)+"%",top:0,bottom:0,right:0,background:"#f59e0b18"}}),
+            h('div',{style:{position:"absolute",left:0,top:0,bottom:0,width:Math.min(100,totalPct)+"%",background:"linear-gradient(90deg,#6366f1,#0ea5e9)",transition:"width .5s"}})
+          ),
+          h('div',{style:{display:"flex",justifyContent:"space-between",marginTop:3}},
+            h('span',{style:{fontSize:8,color:"#6366f170"}},"① Rev 1 (Jul 1)"),
+            h('span',{style:{fontSize:8,color:"#10b98170"}},"② Rev 2 (Aug 10)"),
+            h('span',{style:{fontSize:8,color:"#f59e0b70"}},"MTP")
+          )
+        )
+      )
+    ),
+    // ── CONTENT ──
+    h('div',{style:{maxWidth:680,margin:"10px auto 0",padding:"0 16px",display:"flex",flexDirection:"column",gap:10}},
+      tab==="dashboard" && h(Dashboard,{data,day,daysLeft,daysPassed}),
+      tab==="subjects"  && h('div',{style:{display:"flex",flexDirection:"column",gap:8}},
+        h('div',{style:{background:"#0f172a",border:"1px solid #1e293b",borderRadius:10,padding:"10px 12px",fontSize:10,color:"#475569",lineHeight:1.6}},
+          "① = Rev 1 done · ② = Rev 2 done · ",
+          h('span',{style:{color:"#c4b5fd"}},"☆ Test"),
+          " button = chapter test diya · Test score = chapter khol ke select karo"
+        ),
+        ...SUBJECTS.map(s=>h(SubjectCard,{key:s.id,sub:s,data,upd}))
+      ),
+      tab==="tests"     && h(TestsTab,{data}),
+      tab==="mtp"       && h(MTPTab,{data,upd})
+    ),
+    // ── BOTTOM NAV ──
+    h('div',{style:{position:"fixed",bottom:0,left:0,right:0,background:"#0f172a",borderTop:"1px solid #1e293b",display:"flex",zIndex:100}},
+      ...TABS.map(t=>h('button',{key:t.key,onClick:()=>setTab(t.key),
+        style:{flex:1,padding:"10px 4px 12px",background:"transparent",cursor:"pointer",
+          borderTop:`2px solid ${tab===t.key?"#6366f1":"transparent"}`,border:"none",
+          borderTopStyle:"solid",borderTopWidth:2,borderTopColor:tab===t.key?"#6366f1":"transparent"}},
+        h('div',{style:{fontSize:17}},t.icon),
+        h('div',{style:{fontSize:9,color:tab===t.key?"#818cf8":"#475569",fontWeight:tab===t.key?700:400,marginTop:1}},t.label)
+      ))
+    )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("app")).render(h(App));
+</script>
+</body>
+</html>
